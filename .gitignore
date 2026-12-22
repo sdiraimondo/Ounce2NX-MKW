@@ -1,0 +1,9 @@
+*.nro
+*.nso
+*.elf
+extracted/
+Ounce2NX-MKW/
+mkw_main.nso
+mkw_main.elf
+/tmp/opencode/
+*.log
