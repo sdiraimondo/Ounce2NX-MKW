@@ -21,6 +21,10 @@ static const char *const k_onoff[] = {"off", "on"};
 static const char *const k_fourth_core[] = {"off", "on", "service"};
 /* console_mode, by O2nConsoleMode. */
 static const char *const k_console[] = {"auto", "handheld", "docked"};
+/* smart_texture_cut: 0 off, 1 type (sRGB high), 2 size (all textures) */
+static const char *const k_smart_texture_cut[] = {"off", "type", "size"};
+/* game_mode: 0 auto, 1 console (native dock), 2 handheld (lighter on dock) */
+static const char *const k_game_mode[] = {"auto", "console", "handheld"};
 
 /* CPU, GPU and memory MHz by switchbrew's PerformanceConfiguration table.
    0x92220007 is the default: the retail maximum's CPU and GPU (0x92220008:
@@ -83,6 +87,7 @@ void o2n_config_defaults(O2nConfig *cfg)
     cfg->retry_stop = O2N_RETRY_STOP_DEFAULT;
     cfg->overlay = false;
     cfg->video_capture = false;
+    cfg->sd_swap_mb = 256;
 }
 
 const uint32_t o2n_texture_sizes[O2N_TEXTURE_SIZE_COUNT] = {2048, 1024, 512, 256, 128};
@@ -675,6 +680,33 @@ bool o2n_config_load(O2nConfig *cfg, const char *path)
             } else if (parse_u64(val, &n) && n >= O2N_FPS_LIMIT_MIN && n <= O2N_FPS_LIMIT_MAX) {
                 cfg->fps_limit = (uint32_t)n;
             }
+        } else if (strcmp(key, "smart_texture_cut") == 0 &&
+                   (i = lookup(val, k_smart_texture_cut, 3)) >= 0) {
+            cfg->smart_texture_cut = (uint8_t)i;
+        } else if (strcmp(key, "boost_mode") == 0 && (i = lookup(val, k_onoff, 2)) >= 0) {
+            cfg->boost_mode = i == 1;
+        } else if (strcmp(key, "sd_swap") == 0 && (i = lookup(val, k_onoff, 2)) >= 0) {
+            cfg->sd_swap = i == 1;
+        } else if (strcmp(key, "sd_swap_selftest") == 0 && (i = lookup(val, k_onoff, 2)) >= 0) {
+            cfg->sd_swap_selftest = i == 1;
+        } else if (strcmp(key, "sd_swap_mb") == 0 && parse_u64(val, &u) && u >= 32 && u <= 768) {
+            cfg->sd_swap_mb = (uint32_t)u;
+        } else if (strcmp(key, "romfs_pack") == 0) {
+            if (!val[0] || strcmp(val, "default") == 0) {
+                cfg->romfs_pack[0] = '\0';
+            } else if (strlen(val) < sizeof(cfg->romfs_pack) && !strchr(val, '/') &&
+                       !strchr(val, '\\') && !strstr(val, "..")) {
+                o2n_strlcpy(cfg->romfs_pack, val, sizeof(cfg->romfs_pack));
+            }
+        } else if (strcmp(key, "game_mode") == 0 &&
+                   (i = lookup(val, k_game_mode, 3)) >= 0) {
+            cfg->game_mode = (uint8_t)i;
+        } else if (strcmp(key, "language") == 0) {
+            if (!val[0] || strcmp(val, "auto") == 0) {
+                cfg->language[0] = '\0';
+            } else if (language_valid(val)) {
+                o2n_strlcpy(cfg->language, val, sizeof(cfg->language));
+            }
         } else if (strcmp(key, "option") == 0) {
             /* option = <name> on|off; anything else is ignored. */
             size_t n = word_len(val);
@@ -738,6 +770,14 @@ bool o2n_config_save(const O2nConfig *cfg, const char *path)
     fprintf(f, "diagnostics = %s\n", k_onoff[cfg->diagnostics ? 1 : 0]);
     fprintf(f, "draw_timing = %s\n", k_onoff[cfg->draw_timing ? 1 : 0]);
     fprintf(f, "draw_dump_sticks = %s\n", k_onoff[cfg->draw_dump_sticks ? 1 : 0]);
+    fprintf(f, "smart_texture_cut = %s\n", k_smart_texture_cut[cfg->smart_texture_cut < 3 ? cfg->smart_texture_cut : 0]);
+    fprintf(f, "boost_mode = %s\n", k_onoff[cfg->boost_mode ? 1 : 0]);
+    fprintf(f, "sd_swap = %s\n", k_onoff[cfg->sd_swap ? 1 : 0]);
+    fprintf(f, "sd_swap_selftest = %s\n", k_onoff[cfg->sd_swap_selftest ? 1 : 0]);
+    fprintf(f, "sd_swap_mb = %u\n", cfg->sd_swap_mb ? cfg->sd_swap_mb : 256);
+    fprintf(f, "language = %s\n", cfg->language[0] ? cfg->language : "auto");
+    fprintf(f, "romfs_pack = %s\n", cfg->romfs_pack[0] ? cfg->romfs_pack : "default");
+    fprintf(f, "game_mode = %s\n", k_game_mode[cfg->game_mode < 3 ? cfg->game_mode : 0]);
     for (uint32_t k = 0; k < cfg->option_count; k++) {
         fprintf(f, "option = %s %s\n", cfg->option_name[k], k_onoff[cfg->option_on[k] ? 1 : 0]);
     }

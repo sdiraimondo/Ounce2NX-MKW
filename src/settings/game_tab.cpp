@@ -44,6 +44,18 @@ const uint32_t FOURTH_CORE_VALUE[] = {0, 2, 1};
 // (O2nConsoleMode).
 const std::vector<std::string> CONSOLE_MODES = {"Auto", "Handheld", "Docked"};
 
+// The port-runtime rows: values in the order of the keys' values
+// (smart_texture_cut, game_mode, sd_swap_mb, language).
+const std::vector<std::string> SMART_TEXTURE_CUT = {"Off", "Type (sRGB high)", "Type + Size"};
+const std::vector<std::string> GAME_MODES = {"Auto (Follow console)", "Console (Native Dock)",
+                                             "Handheld (Lighter on Dock)"};
+const std::vector<std::string> SD_SWAP_SIZES = {"128 MiB", "256 MiB", "384 MiB", "512 MiB",
+                                                "640 MiB", "768 MiB"};
+const uint32_t SD_SWAP_MB_VALUES[] = {128, 256, 384, 512, 640, 768};
+const std::vector<std::string> GAME_LANGUAGES = {
+    "Auto (Console)", "en-US", "es-419", "fr-FR", "de-DE", "it-IT", "nl-NL",
+    "pt-BR", "ru-RU", "ja-JP", "ko-KR", "zh-Hans", "zh-Hant"};
+
 class GameTab;
 // The game tab on screen (the tab frame shows one at a time).
 GameTab* g_shown = nullptr;
@@ -161,10 +173,16 @@ class GameTab : public Page
             content->addView(c);
         }
 
+        content->addView(section("Language & Display"));
+        addLanguageRow();
+        addGameModeRow();
+
         // Graphics: the render resolution (both modes), how it reaches the
         // screen, the FPS limit, dynamic resolution and its floor, the
         // texture size, then the game's other shader swaps.
         content->addView(section("Graphics"));
+        addBool("Boost Mode", &cfg.boost_mode,
+                "Max CPU/GPU/MEM clocks via clkrst (higher battery drain)");
         bool sized = g.hasInfo && o2n_graphics_rows(gi);
         if (sized) {
             addRenderRow();
@@ -176,6 +194,7 @@ class GameTab : public Page
             addFloorRow();
         }
         addTextureRow();
+        addSmartTextureRow();
         addBool("RAM compression", &cfg.ram_compression, "More free memory, short pauses");
         addFourthCore();
         for (uint32_t r = 0; r < nrows; r++) {
@@ -199,6 +218,13 @@ class GameTab : public Page
 
         content->addView(section("Console"));
         addConsoleMode();
+        addPerfProfile();
+
+        content->addView(section("Extras"));
+        addBool("Status overlay", &cfg.overlay, "FPS, memory and log on screen");
+        addBool("Video recording", &cfg.video_capture, "Hold Capture to record. Uses 96 MiB");
+        addSdSwapRows();
+        addRomfsPackRow();
         addPerfProfile();
 
         content->addView(section("Extras"));
@@ -530,6 +556,125 @@ class GameTab : public Page
                         cfg.perf_profile_set = true;
                     },
                     [] { return std::string(); });
+    }
+
+    // Smart texture cut: how the ported game's textures are cut (the
+    // runtime's smart_texture_cut key).
+    void addSmartTextureRow()
+    {
+        addSelector("Smart texture cut", SMART_TEXTURE_CUT,
+                    [this] { return cfg.smart_texture_cut < 3 ? (int)cfg.smart_texture_cut : 0; },
+                    [this](int i) { cfg.smart_texture_cut = (uint8_t)i; },
+                    [this] {
+                        static const char* const notes[] = {
+                            "Only applies when Texture size is limited",
+                            "Colors (sRGB) keep Texture size; normal/linear drop to 8-32 px",
+                            "Same cap on all textures (color and normal/linear)"};
+                        return std::string(
+                            notes[cfg.smart_texture_cut < 3 ? cfg.smart_texture_cut : 0]);
+                    });
+    }
+
+    // Game mode: the mode the ported game is told (game_mode, the runtime's
+    // own key next to console_mode).
+    void addGameModeRow()
+    {
+        addSelector("Game mode", GAME_MODES,
+                    [this] { return cfg.game_mode < 3 ? (int)cfg.game_mode : 0; },
+                    [this](int i) { cfg.game_mode = (uint8_t)i; },
+                    [this] {
+                        static const char* const notes[] = {
+                            "Follows real Switch mode",
+                            "Forces native Console mode when docked",
+                            "Forces Handheld mode on Dock (lighter targets, Dock clocks)"};
+                        return std::string(notes[cfg.game_mode < 3 ? cfg.game_mode : 0]);
+                    });
+    }
+
+    // The experimental LZ4 swap on the microSD and its size limit.
+    void addSdSwapRows()
+    {
+        addBool("SD Swap", &cfg.sd_swap, "Experimental LZ4 swap on microSD (off by default)");
+        addSelector("SD Swap size", SD_SWAP_SIZES,
+                    [this] {
+                        for (int i = 0; i < 6; i++) {
+                            if (SD_SWAP_MB_VALUES[i] == cfg.sd_swap_mb) {
+                                return i;
+                            }
+                        }
+                        return 1;
+                    },
+                    [this](int i) { cfg.sd_swap_mb = SD_SWAP_MB_VALUES[i]; },
+                    [] { return std::string("Max size of swap.bin on microSD (128-768 MiB)"); });
+    }
+
+    // The packed RomFS: the default romfs.img.o2n-parts, or a folder name
+    // kept for round-trip. A new folder name is set by hand in settings.ini.
+    void addRomfsPackRow()
+    {
+        std::string cur = cfg.romfs_pack;
+        std::vector<std::string> values = {"Default (romfs.img.o2n-parts)"};
+        if (!cur.empty()) {
+            values.push_back(cur);
+        }
+        addSelector("RomFS folder", values,
+                    [cur] { return cur.empty() ? 0 : 1; },
+                    [this, cur](int i) {
+                        if (i == 0) {
+                            cfg.romfs_pack[0] = '\0';
+                        } else {
+                            o2n_strlcpy(cfg.romfs_pack, cur.c_str(), sizeof(cfg.romfs_pack));
+                        }
+                    },
+                    [this] {
+                        return cfg.romfs_pack[0]
+                                   ? std::string("Packed RomFS folder: ") + cfg.romfs_pack
+                                   : std::string();
+                    });
+    }
+
+    // The language the game and its banner are told (the runtime's language
+    // key; the console's own when Auto).
+    void addLanguageRow()
+    {
+        std::vector<std::string> values(GAME_LANGUAGES.begin(), GAME_LANGUAGES.end());
+        if (cfg.language[0]) {
+            bool known = false;
+            for (const std::string& v : values) {
+                if (v == cfg.language) {
+                    known = true;
+                    break;
+                }
+            }
+            if (!known) {
+                values.push_back(cfg.language);
+            }
+        }
+        addSelector("Language (Game & Menu)", values,
+                    [this, values] {
+                        if (!cfg.language[0]) {
+                            return 0;
+                        }
+                        for (size_t i = 1; i < values.size(); i++) {
+                            if (values[i] == cfg.language) {
+                                return (int)i;
+                            }
+                        }
+                        return 0;
+                    },
+                    [this, values](int i) {
+                        if (i == 0) {
+                            cfg.language[0] = '\0';
+                        } else {
+                            o2n_strlcpy(cfg.language, values[i].c_str(), sizeof(cfg.language));
+                        }
+                    },
+                    [this] {
+                        return cfg.language[0]
+                                   ? std::string("Sets game, banner and menu language to ") +
+                                         cfg.language
+                                   : std::string("Uses the Nintendo Switch system language");
+                    });
     }
 
     void addLogLevel()

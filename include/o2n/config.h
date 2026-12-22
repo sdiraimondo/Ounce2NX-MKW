@@ -183,6 +183,22 @@ typedef struct {
     char option_name[O2N_OPTION_MAX][O2N_OPTION_NAME_MAX];
     bool option_on[O2N_OPTION_MAX];
     uint32_t option_count;
+
+    /* World Digital private settings (ported from their build) */
+    /* smart_texture_cut: 0=off, 1=type (sRGB high), 2=size (all textures) */
+    uint8_t smart_texture_cut;
+    /* boost_mode: max CPU/GPU/MEM clocks via clkrst */
+    bool boost_mode;
+    /* sd_swap: experimental LZ4 swap on microSD; sd_swap_mb its size (32..768) */
+    bool sd_swap;
+    bool sd_swap_selftest;
+    uint32_t sd_swap_mb;
+    /* romfs_pack: "" default romfs.img.o2n-parts; else folder name (<64B, no / \ ..) */
+    char romfs_pack[64];
+    /* game_mode: 0=auto, 1=console (native dock), 2=handheld (lighter on dock) */
+    uint8_t game_mode;
+    /* language: ""=auto (console), else code like "en-US" the runtime tells the game */
+    char language[16];
 } O2nConfig;
 
 void o2n_config_defaults(O2nConfig *cfg);
