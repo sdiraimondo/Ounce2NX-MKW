@@ -37,7 +37,7 @@
 /* exefs_hide lines in game.ini: at most one per subsdk module. */
 #define O2N_EXEFS_HIDE_MAX 10
 
-#define O2N_SD_ROOT "sdmc:/switch/ounce2nx"
+#define O2N_SD_ROOT "sdmc:/switch/kart_worldigital"
 #define O2N_GAMES_DIR O2N_SD_ROOT "/games"
 /* Shared logs: a title that did not find its folder, and titles built
    before each game had its own (O2N_GAME_LOG_DIR). */
